@@ -38,7 +38,7 @@ import {
 
 const config: TwinnyConfig = {
   home: "/tmp/twinny",
-  codex: { binary: "codex", masqueradeAsCodexCli: false },
+  codex: { backend: "codex", binary: "codex", masqueradeAsCodexCli: false },
   lark: {
     workingReaction: "JubilantRabbit",
     completedReaction: "DONE",

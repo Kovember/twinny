@@ -135,7 +135,10 @@ export interface LarkConfig {
   messageRedaction: LarkMessageRedactionConfig;
 }
 
+export type AgentBackend = "codex" | "traecli";
+
 export interface CodexConfig {
+  backend: AgentBackend;
   binary: string;
   masqueradeAsCodexCli: boolean;
 }

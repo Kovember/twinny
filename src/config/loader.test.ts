@@ -154,6 +154,7 @@ describe("Twinny config loading and bootstrap", () => {
 
     expect(serialized).toContain('masquerade_as_codex_cli = true');
     expect(parsed.codex).toEqual({
+      backend: "codex",
       binary: "/opt/homebrew/bin/codex",
       masqueradeAsCodexCli: true
     });

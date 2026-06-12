@@ -57,7 +57,7 @@ export async function runDoctorChecks(): Promise<HealthSnapshot> {
     return secret.detail;
   });
 
-  await checkAsync(checks, "codex binary", async () => {
+  await checkAsync(checks, `${config.codex.backend} binary`, async () => {
     const result = await execa(config.codex.binary, ["--version"], { reject: false });
     if (result.exitCode !== 0) {
       throw new Error(result.stderr || `exit ${result.exitCode}`);

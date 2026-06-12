@@ -15,6 +15,12 @@
 
 ## 安装
 
+### `traecli` Backend
+
+如果你要把 Twinny 接到 `traecli` 而不是 Codex，参见：
+
+- [TRAECLI_USAGE.md](./TRAECLI_USAGE.md)
+
 ### Codex 安装指南
 
 把下面这段内容复制给你的 Codex，让它按指南完成 agent 安装：

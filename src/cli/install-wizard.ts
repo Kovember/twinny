@@ -47,7 +47,7 @@ import {
 } from "../lark/index.js";
 import { TWINNY_VERSION } from "../version.js";
 import { openInstallGuidePageBestEffort, writeInstallGuidePage } from "./install-guide.js";
-import type { LarkBrand, ServiceConfig, TelemetryConfig, TwinnyConfig } from "../types.js";
+import type { AgentBackend, LarkBrand, ServiceConfig, TelemetryConfig, TwinnyConfig } from "../types.js";
 
 const minimumCodexVersion = "0.130.0";
 export const installWizardIntro = "🐰 Twinny install";
@@ -163,6 +163,7 @@ export type InstallAgentEvent =
     };
 
 export interface RunInstallAgentOptions {
+  backend?: AgentBackend;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   disableKeychain?: boolean;
@@ -275,6 +276,7 @@ interface InstallTelemetryState {
 }
 
 export interface RunInstallWizardOptions {
+  backend?: AgentBackend;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   disableKeychain?: boolean;
@@ -287,6 +289,7 @@ export interface RunInstallWizardOptions {
 
 export async function runInstallWizard(options: RunInstallWizardOptions = {}): Promise<void> {
   const startedAt = Date.now();
+  const backend = options.backend ?? "codex";
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
   const terminal = installTerminalSnapshot(options);
@@ -305,7 +308,7 @@ export async function runInstallWizard(options: RunInstallWizardOptions = {}): P
   let startedAfterInstall = false;
 
   try {
-    telemetry ??= createTwinnyTelemetryClient(createInstallTelemetryConfig(home, homeRandom, env), {
+    telemetry ??= createTwinnyTelemetryClient(createInstallTelemetryConfig(home, homeRandom, env, backend), {
       codexVersion: () => codex?.version
     });
     if (!terminal.stdinIsTty || !terminal.stdoutIsTty) {
@@ -323,21 +326,21 @@ export async function runInstallWizard(options: RunInstallWizardOptions = {}): P
 
     p.intro(installWizardIntro);
     await assertInstallHomeIsEmpty(home);
-    codex = await promptCodexSetup(env, installTelemetry, { platform });
-    p.log.success(`Codex ${codex.version} (${codex.binary})`);
-    await ensureCodexLogin(codex.binary, installTelemetry, { platform });
+    codex = await promptBackendSetup(backend, env, installTelemetry, { platform });
+    p.log.success(`${backendDisplayName(backend)} ${codex.version} (${codex.binary})`);
+    await ensureBackendLogin(backend, codex.binary, installTelemetry, { platform });
 
     botSetup = await promptBotCredentials();
     const bot = botSetup.credentials;
     ownerSetup = await promptOwnerIdentity(bot);
     const owner = ownerSetup.identity;
     serviceEnvironment = await promptServiceEnvironment(home, env, installTelemetry, installManagedServiceDisplayName(platform, service, serviceKind));
-    codexDefaults = await readCodexDefaults();
+    codexDefaults = await readCodexDefaults(backend);
 
     config = createTwinnyConfig({
       home,
       homeRandom,
-      codex: { binary: codex.binary },
+      codex: { backend, binary: codex.binary },
       auth: {
         larkAppId: bot.appId,
         larkBrand: bot.brand,
@@ -479,6 +482,7 @@ export async function runInstallWizard(options: RunInstallWizardOptions = {}): P
 
 export async function runInstallAgent(options: RunInstallAgentOptions = {}): Promise<void> {
   const startedAt = Date.now();
+  const backend = options.backend ?? "codex";
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
   const terminal = installTerminalSnapshot(options);
@@ -512,7 +516,7 @@ export async function runInstallAgent(options: RunInstallAgentOptions = {}): Pro
   };
 
   try {
-    telemetry ??= createTwinnyTelemetryClient(createInstallTelemetryConfig(home, homeRandom, env), {
+    telemetry ??= createTwinnyTelemetryClient(createInstallTelemetryConfig(home, homeRandom, env, backend), {
       codexVersion: () => codex?.version
     });
 
@@ -527,7 +531,7 @@ export async function runInstallAgent(options: RunInstallAgentOptions = {}): Pro
     progress("init", "completed");
 
     progress("codex_detection", "started");
-    codex = await detectOrInstallCodexForAgent(env, installTelemetry, {
+    codex = await detectOrInstallBackendForAgent(backend, env, installTelemetry, {
       installCodex,
       runCommand: options.runCommand,
       platform,
@@ -536,7 +540,7 @@ export async function runInstallAgent(options: RunInstallAgentOptions = {}): Pro
     progress("codex_detection", "completed", { version: codex.version });
 
     progress("codex_login", "started");
-    await ensureCodexLogin(codex.binary, installTelemetry, {
+    await ensureBackendLogin(backend, codex.binary, installTelemetry, {
       runCommand: options.runCommand,
       platform,
       interactive: false
@@ -566,7 +570,7 @@ export async function runInstallAgent(options: RunInstallAgentOptions = {}): Pro
     });
 
     progress("codex_defaults", "started");
-    codexDefaults = await (options.readCodexDefaults ?? readCodexDefaults)();
+    codexDefaults = await (options.readCodexDefaults ?? ((homeDir?: string) => readCodexDefaults(backend, homeDir)))();
     progress("codex_defaults", "completed", {
       default_model: codexDefaults.model,
       default_effort: codexDefaults.effort
@@ -575,7 +579,7 @@ export async function runInstallAgent(options: RunInstallAgentOptions = {}): Pro
     config = createTwinnyConfig({
       home,
       homeRandom,
-      codex: { binary: codex.binary },
+      codex: { backend, binary: codex.binary },
       auth: {
         larkAppId: bot.appId,
         larkBrand: bot.brand,
@@ -798,11 +802,16 @@ function currentLaunchDaemonUserName(env: NodeJS.ProcessEnv): string {
   return os.userInfo().username;
 }
 
-function createInstallTelemetryConfig(home: string, homeRandom: string, env: NodeJS.ProcessEnv): TwinnyConfig {
+function createInstallTelemetryConfig(
+  home: string,
+  homeRandom: string,
+  env: NodeJS.ProcessEnv,
+  backend: AgentBackend
+): TwinnyConfig {
   return createTwinnyConfig({
     home,
     homeRandom,
-    codex: { binary: "codex" },
+    codex: { backend, binary: backendDefaultBinary(backend) },
     auth: {
       larkAppId: "",
       larkBrand: installWizardLarkBrand,
@@ -1036,6 +1045,29 @@ export async function detectCodexBinary(
   return { binary, version };
 }
 
+export async function detectTraeCliBinary(
+  env: NodeJS.ProcessEnv = process.env,
+  options: CodexCommandOptions = {}
+): Promise<CodexDetection> {
+  const runCommand = options.runCommand ?? execa;
+  const platform = options.platform ?? process.platform;
+  const binary = env.TRAECLI_BINARY?.trim()
+    ? path.resolve(expandHomePath(env.TRAECLI_BINARY.trim()))
+    : await resolveExecutable("traecli", { env, platform, runCommand });
+  if (!binary) {
+    throw new CodexNotFoundError("traecli was not found in PATH. Install TRAE CLI or set TRAECLI_BINARY.");
+  }
+  const invocation = commandForPlatform(binary, ["--version"], platform);
+  const result = await runCommand(invocation.command, invocation.args, { reject: false });
+  if (result.exitCode !== 0) {
+    throw new Error(`failed to run ${binary} --version: ${result.stderr || `exit ${result.exitCode}`}`);
+  }
+  const versionOutput = `${result.stdout.trim()} ${result.stderr.trim()}`.trim();
+  const parsedVersion = parseCodexVersion(versionOutput);
+  const version = parsedVersion || result.stdout.trim() || result.stderr.trim() || "unknown";
+  return { binary, version };
+}
+
 async function promptCodexSetup(
   env: NodeJS.ProcessEnv,
   telemetry: InstallTelemetryState,
@@ -1071,6 +1103,20 @@ async function promptCodexSetup(
   const codex = await detectCodexBinary(env, options);
   telemetry.codexDetectResult = "found";
   return codex;
+}
+
+async function promptBackendSetup(
+  backend: AgentBackend,
+  env: NodeJS.ProcessEnv,
+  telemetry: InstallTelemetryState,
+  options: CodexCommandOptions = {}
+): Promise<CodexDetection> {
+  if (backend === "traecli") {
+    const detection = await detectTraeCliBinary(env, options);
+    telemetry.codexDetectResult = "found";
+    return detection;
+  }
+  return promptCodexSetup(env, telemetry, options);
 }
 
 async function detectOrInstallCodexForAgent(
@@ -1116,6 +1162,29 @@ async function detectOrInstallCodexForAgent(
   return codex;
 }
 
+async function detectOrInstallBackendForAgent(
+  backend: AgentBackend,
+  env: NodeJS.ProcessEnv,
+  telemetry: InstallTelemetryState,
+  options: {
+    installCodex: InstallAgentAutoPreference;
+    runCommand?: CommandRunner;
+    platform?: NodeJS.Platform;
+    progress: (
+      step: InstallAgentStep,
+      status: "started" | "completed" | "skipped",
+      detail?: Record<string, unknown>
+    ) => void;
+  }
+): Promise<CodexDetection> {
+  if (backend === "traecli") {
+    const detection = await detectTraeCliBinary(env, { runCommand: options.runCommand, platform: options.platform });
+    telemetry.codexDetectResult = "found";
+    return detection;
+  }
+  return detectOrInstallCodexForAgent(env, telemetry, options);
+}
+
 export async function installCodexCli(options: {
   runCommand?: CommandRunner;
   telemetry?: InstallTelemetryState;
@@ -1137,6 +1206,15 @@ export async function installCodexCli(options: {
 }
 
 export async function checkCodexLoginStatus(
+  binary: string,
+  options: CodexCommandOptions = {}
+): Promise<{ loggedIn: boolean }> {
+  const invocation = commandForPlatform(binary, ["login", "status"], options.platform);
+  const result = await (options.runCommand ?? execa)(invocation.command, invocation.args, { reject: false });
+  return { loggedIn: result.exitCode === 0 };
+}
+
+export async function checkTraeCliLoginStatus(
   binary: string,
   options: CodexCommandOptions = {}
 ): Promise<{ loggedIn: boolean }> {
@@ -1168,6 +1246,35 @@ async function ensureCodexLogin(
     "codex_login_required",
     "Codex 尚未登录。请先执行 `codex login` 完成登录，然后重新运行 `twinny install`。"
   );
+}
+
+async function ensureBackendLogin(
+  backend: AgentBackend,
+  binary: string,
+  telemetry: InstallTelemetryState,
+  options: CodexCommandOptions & { interactive?: boolean } = {}
+): Promise<void> {
+  if (backend === "traecli") {
+    try {
+      const status = await checkTraeCliLoginStatus(binary, { runCommand: options.runCommand, platform: options.platform });
+      if (status.loggedIn) {
+        telemetry.codexLoginResult = "logged_in";
+        if (options.interactive !== false) {
+          p.log.success("TRAE CLI 已登录");
+        }
+        return;
+      }
+      telemetry.codexLoginResult = "not_logged_in";
+    } catch (error) {
+      telemetry.codexLoginResult = "error";
+      throw error;
+    }
+    throw new InstallExitError(
+      "codex_login_required",
+      "TRAE CLI 尚未登录。请先执行 `traecli login` 完成登录，然后重新运行 `twinny install --backend traecli`。"
+    );
+  }
+  await ensureCodexLogin(binary, telemetry, options);
 }
 
 export function parseCodexVersion(output: string): string | undefined {
@@ -1241,9 +1348,12 @@ export function buildServiceEnvironmentForChoice(
   return { environment: result, stats: buildServiceEnvironmentStats(env, result) };
 }
 
-export async function readCodexDefaults(homeDir = os.homedir()): Promise<CodexDefaults> {
+export async function readCodexDefaults(backend: AgentBackend = "codex", homeDir = os.homedir()): Promise<CodexDefaults> {
   const fallback = { model: "gpt-5.5", effort: "medium" };
-  const configPath = path.join(homeDir, ".codex", "config.toml");
+  const configPath =
+    backend === "traecli"
+      ? path.join(homeDir, ".trae", "traecli.toml")
+      : path.join(homeDir, ".codex", "config.toml");
   let raw: string;
   try {
     raw = await fs.readFile(configPath, "utf8");
@@ -1258,6 +1368,14 @@ export async function readCodexDefaults(homeDir = os.homedir()): Promise<CodexDe
     model: stringField(parsed, "model") ?? fallback.model,
     effort: stringField(parsed, "model_reasoning_effort") ?? fallback.effort
   };
+}
+
+function backendDefaultBinary(backend: AgentBackend): string {
+  return backend === "traecli" ? "traecli" : "codex";
+}
+
+function backendDisplayName(backend: AgentBackend): string {
+  return backend === "traecli" ? "TRAE CLI" : "Codex";
 }
 
 async function promptBotCredentials(): Promise<BotSetupResult> {

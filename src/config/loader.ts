@@ -3,6 +3,7 @@ import path from "node:path";
 import { parse, stringify, type TomlTable } from "smol-toml";
 import { z } from "zod";
 import {
+  type AgentBackend,
   DEFAULT_LARK_COMPLETED_REACTION,
   DEFAULT_LARK_MAX_MESSAGE_AGE_SECONDS,
   DEFAULT_LARK_MESSAGE_REDACTION_STRATEGY,
@@ -47,6 +48,7 @@ export const DEFAULT_UPGRADE_AUTO_UPDATE = true;
 const redactionSchema = z.enum(["mask", "whitespace", "none"]);
 const greetingModeSchema = z.enum(["none", "text", "codex_turn"]);
 const upgradeChannelSchema = z.enum(["stable", "beta"]);
+const agentBackendSchema = z.enum(["codex", "traecli"]);
 const upgradeIntervalSchema = z.union([
   z.number().positive(),
   z.string().regex(/^\s*[1-9]\d*(?:ms|s|m|h|d)?\s*$/i)
@@ -64,6 +66,7 @@ const rawConfigSchema = z
   .object({
     codex: z
       .object({
+        backend: agentBackendSchema.optional(),
         binary: z.string().optional(),
         masquerade_as_codex_cli: z.boolean().optional()
       })
@@ -173,6 +176,7 @@ export interface CreateTwinnyConfigInput {
   auth: TwinnyAuthFileInput;
   homeRandom: string;
   codex?: {
+    backend?: AgentBackend;
     binary?: string;
     masqueradeAsCodexCli?: boolean;
   };
@@ -214,11 +218,13 @@ export type LoadConfigOptions = ResolveHomeOptions & {
 export function createTwinnyConfig(input: CreateTwinnyConfigInput): TwinnyConfig {
   const home = path.resolve(expandHomePath(input.home));
   const homeIdentity = createTwinnyHomeIdentity(input.homeRandom);
-  const profiles = resolveProfiles(input.profiles, home);
+  const backend = input.codex?.backend ?? "codex";
+  const profiles = resolveProfiles(input.profiles, home, backend);
   const config: TwinnyConfig = {
     home,
     codex: {
-      binary: normalizeOptionalString(input.codex?.binary) ?? "codex",
+      backend,
+      binary: normalizeOptionalString(input.codex?.binary) ?? defaultBackendBinary(backend),
       masqueradeAsCodexCli: input.codex?.masqueradeAsCodexCli ?? false
     },
     lark: {
@@ -422,6 +428,7 @@ export function createTwinnyHomeIdentity(homeRandom: string): TwinnyHomeIdentity
 export function validateTwinnyConfig(config: TwinnyConfig): string[] {
   const issues: string[] = [];
   if (!config.home) issues.push("home is required");
+  if (!config.codex.backend) issues.push("codex.backend is required");
   if (!config.codex.binary) issues.push("codex.binary is required");
   if (!config.auth.larkAppId) issues.push("auth.json lark_app_id is required");
   if (!config.auth.ownerOpenId) issues.push("auth.json owner_open_id is required");
@@ -490,12 +497,14 @@ function createRuntimeConfig(
   parsed: z.infer<typeof rawConfigSchema>,
   runtime: { home: string; auth: TwinnyAuthFile; homeIdentity: TwinnyHomeIdentity; larkCliProfile?: LarkCliProfileConfig }
 ): TwinnyConfig {
-  const profiles = resolveProfiles(rawProfilesToCamel(parsed.profiles), runtime.home);
+  const backend = parsed.codex?.backend ?? "codex";
+  const profiles = resolveProfiles(rawProfilesToCamel(parsed.profiles), runtime.home, backend);
   const auth = normalizeAuthFile(runtime.auth);
   return {
     home: runtime.home,
     codex: {
-      binary: normalizeOptionalString(parsed.codex?.binary) ?? "codex",
+      backend,
+      binary: normalizeOptionalString(parsed.codex?.binary) ?? defaultBackendBinary(backend),
       masqueradeAsCodexCli: parsed.codex?.masquerade_as_codex_cli ?? false
     },
     lark: {
@@ -572,11 +581,12 @@ function rawProfilesToCamel(
 
 function resolveProfiles(
   input: Record<ProfileName, Partial<ProfileConfig>> | undefined,
-  home: string
+  home: string,
+  backend: AgentBackend
 ): Record<ProfileName, ProfileConfig> {
   const hostInput = input?.[HOST_PROFILE_NAME] ?? {};
   const host: ProfileConfig = {
-    codexHome: resolveConfigPath(hostInput.codexHome ?? "~/.codex", home),
+    codexHome: resolveConfigPath(hostInput.codexHome ?? defaultBackendHome(backend), home),
     defaultModel: normalizeOptionalString(hostInput.defaultModel) ?? DEFAULT_PROFILE_MODEL,
     defaultEffort: normalizeOptionalString(hostInput.defaultEffort) ?? DEFAULT_PROFILE_EFFORT
   };
@@ -596,6 +606,14 @@ function resolveProfiles(
     };
   }
   return result;
+}
+
+function defaultBackendBinary(backend: AgentBackend): string {
+  return backend === "traecli" ? "traecli" : "codex";
+}
+
+function defaultBackendHome(backend: AgentBackend): string {
+  return backend === "traecli" ? "~/.trae" : "~/.codex";
 }
 
 function toTomlDocument(config: TwinnyConfig): TomlTable {
@@ -620,6 +638,7 @@ function toTomlDocument(config: TwinnyConfig): TomlTable {
 
   const document: TomlTable = {
     codex: {
+      backend: config.codex.backend,
       binary: config.codex.binary,
       ...(config.codex.masqueradeAsCodexCli ? { masquerade_as_codex_cli: true } : {})
     },

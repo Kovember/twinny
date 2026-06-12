@@ -5,7 +5,7 @@ export async function runCli(argv: string[]): Promise<void> {
   const program = new Command();
   program
     .name("twinny")
-    .description("Bridge Lark p2p messages to Codex app-server threads.")
+    .description("Bridge Lark p2p messages to Codex or TRAE CLI app-server threads.")
     .version(TWINNY_VERSION);
 
   program.command("run").description("Run the daemon in the foreground.").action(async () => {
@@ -29,15 +29,21 @@ export async function runCli(argv: string[]): Promise<void> {
 
   const install = program.command("install").description("Run the Twinny install wizard.");
   install
+    .option("--backend <backend>", "Agent backend: codex or traecli.", "codex")
     .option("--disable-keychain", "Store the Lark app secret in auth.json instead of macOS Keychain.")
     .option("--system-daemon", "Install the macOS service as a sudo-managed system LaunchDaemon.")
-    .action(async (options: { disableKeychain?: boolean; systemDaemon?: boolean }) => {
+    .action(async (options: { backend: string; disableKeychain?: boolean; systemDaemon?: boolean }) => {
       const { runInstallWizard } = await import("./install-wizard.js");
-      await runInstallWizard({ disableKeychain: Boolean(options.disableKeychain), systemDaemon: Boolean(options.systemDaemon) });
+      await runInstallWizard({
+        backend: parseChoice(options.backend, ["codex", "traecli"], "--backend"),
+        disableKeychain: Boolean(options.disableKeychain),
+        systemDaemon: Boolean(options.systemDaemon)
+      });
     });
   install
     .command("agent")
     .description("Run the non-interactive Twinny install flow for agents.")
+    .option("--backend <backend>", "Agent backend: codex or traecli.", "codex")
     .option("--env-mode <mode>", "Environment import mode: default, manual, or none.", "default")
     .option("--env-key <key>", "Environment key to import when --env-mode manual is used.", collectOption, [])
     .option("--install-codex <mode>", "Codex install behavior: auto or never.", "auto")
@@ -45,6 +51,7 @@ export async function runCli(argv: string[]): Promise<void> {
     .option("--disable-keychain", "Store the Lark app secret in auth.json instead of macOS Keychain.")
     .option("--system-daemon", "Install the macOS service as a sudo-managed system LaunchDaemon.")
     .action(async (options: {
+      backend: string;
       envMode: string;
       envKey: string[];
       installCodex: string;
@@ -52,9 +59,13 @@ export async function runCli(argv: string[]): Promise<void> {
       disableKeychain?: boolean;
       systemDaemon?: boolean;
     }, command: Command) => {
-      const parentOptions = command.parent?.opts<{ disableKeychain?: boolean; systemDaemon?: boolean }>() ?? {};
+      const parentOptions =
+        command.parent?.opts<{ backend?: string; disableKeychain?: boolean; systemDaemon?: boolean }>() ?? {};
+      const backendOption =
+        options.backend !== "codex" ? options.backend : (parentOptions.backend ?? options.backend);
       const { runInstallAgent } = await import("./install-wizard.js");
       await runInstallAgent({
+        backend: parseChoice(backendOption, ["codex", "traecli"], "--backend"),
         envMode: parseChoice(options.envMode, ["default", "manual", "none"], "--env-mode"),
         envKeys: options.envKey,
         installCodex: parseChoice(options.installCodex, ["auto", "never"], "--install-codex"),

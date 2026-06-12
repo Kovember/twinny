@@ -5,7 +5,7 @@ import path from "node:path";
 import { execa } from "execa";
 import { ensureGuestWorkspaceTrust, ensureProjectTrust } from "../profiles/index.js";
 import { commandForPlatform } from "../platform/commands.js";
-import { GUEST_PROFILE_NAME, HOST_PROFILE_NAME, type CodexThreadNameUpdate, type ProfileName } from "../types.js";
+import { GUEST_PROFILE_NAME, HOST_PROFILE_NAME, type AgentBackend, type CodexThreadNameUpdate, type ProfileName } from "../types.js";
 import {
   CodexProtocolClient,
   createInitializeParams,
@@ -58,6 +58,7 @@ import {
 
 export interface CodexAppServerOptions {
   profile: ProfileName;
+  backend: AgentBackend;
   binary: string;
   codexHome: string;
   cwd?: string;
@@ -74,6 +75,7 @@ export interface ProfileCodexAppServerConfig {
 }
 
 export interface ProfileCodexAppServerPoolOptions {
+  backend: AgentBackend;
   binary: string;
   profiles: Record<ProfileName, { codexHome: string }>;
   requestTimeoutMs?: number;
@@ -167,7 +169,7 @@ export class CodexAppServer extends EventEmitter {
     const invocation = commandForPlatform(this.options.binary, ["app-server", "--listen", "stdio://"]);
     const child = spawn(invocation.command, invocation.args, {
       cwd: this.options.cwd ?? process.cwd(),
-      env: buildCodexAppServerEnv(this.options.codexHome, this.options.env ?? process.env),
+      env: buildCodexAppServerEnv(this.options.backend, this.options.codexHome, this.options.env ?? process.env),
       stdio: ["pipe", "pipe", "pipe"]
     });
 
@@ -200,7 +202,7 @@ export class CodexAppServer extends EventEmitter {
   }
 
   private createInitializeParams(codexVersionOutput: string): InitializeParams {
-    if (!this.options.masqueradeAsCodexCli) {
+    if (this.options.backend !== "codex" || !this.options.masqueradeAsCodexCli) {
       return createInitializeParams(this.options.clientVersion);
     }
     return createInitializeParams({
@@ -388,7 +390,7 @@ export class CodexAppServer extends EventEmitter {
     const invocation = commandForPlatform(this.options.binary, ["--version"]);
     try {
       const result = await execa(invocation.command, invocation.args, {
-        env: buildCodexAppServerEnv(this.options.codexHome, this.options.env ?? process.env),
+        env: buildCodexAppServerEnv(this.options.backend, this.options.codexHome, this.options.env ?? process.env),
         reject: false,
         timeout: 5_000
       });
@@ -438,6 +440,7 @@ export class ProfileCodexAppServerPool {
         profile,
         new CodexAppServer({
           profile,
+          backend: options.backend,
           binary: options.binary,
           codexHome: profiles[profile].codexHome,
           env: options.env,
@@ -471,6 +474,7 @@ export class ProfileCodexAppServerPool {
   replace(profile: ProfileName, config: { binary?: string; codexHome: string }): CodexAppServer {
     const server = new CodexAppServer({
       profile,
+      backend: this.options.backend,
       binary: config.binary ?? this.options.binary,
       codexHome: config.codexHome,
       env: this.options.env,
@@ -547,7 +551,11 @@ function waitForChildExit(child: ChildProcessWithoutNullStreams, timeoutMs: numb
   });
 }
 
-export function buildCodexAppServerEnv(codexHome: string, source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function buildCodexAppServerEnv(
+  backend: AgentBackend,
+  codexHome: string,
+  source: NodeJS.ProcessEnv = process.env
+): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(source)) {
     if (value !== undefined) {
@@ -556,7 +564,14 @@ export function buildCodexAppServerEnv(codexHome: string, source: NodeJS.Process
   }
 
   env.PATH = codexChildPath(env.PATH ?? env.Path);
-  env.CODEX_HOME = path.resolve(codexHome);
+  if (backend === "traecli") {
+    const resolvedHome = path.resolve(codexHome);
+    env.TRAE_HOME = resolvedHome;
+    env.TRAE_CLI_HOME = resolvedHome;
+    delete env.CODEX_HOME;
+  } else {
+    env.CODEX_HOME = path.resolve(codexHome);
+  }
   env.NO_COLOR = source.NO_COLOR ?? "1";
   return env;
 }

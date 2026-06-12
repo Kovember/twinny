@@ -159,6 +159,7 @@ export class TwinnyRuntime {
         throw new Error(`Lark app secret is missing: auth.json lark_app_secret or keychain:${appSecretAccount}`);
       }
       this.codexPool = new ProfileCodexAppServerPool({
+        backend: this.config.codex.backend,
         binary: this.config.codex.binary,
         profiles: this.config.profiles,
         masqueradeAsCodexCli: this.config.codex.masqueradeAsCodexCli,

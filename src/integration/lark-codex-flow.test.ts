@@ -1760,6 +1760,7 @@ class IntegrationHarness {
     const db = openTwinnyDatabase(path.join(tempDir, "sqlite", "twinny.db"));
     const repository = createConversationRepository(db);
     const pool = new ProfileCodexAppServerPool({
+      backend: "codex",
       binary: fakeCodexBinary,
       profiles: config.profiles,
       requestTimeoutMs: 2_000,

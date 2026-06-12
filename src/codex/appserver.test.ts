@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("buildCodexAppServerEnv", () => {
   it("inherits daemon environment and always sets profile-specific CODEX_HOME", () => {
-    const env = buildCodexAppServerEnv("/tmp/twinny/profiles/guest/codex", {
+    const env = buildCodexAppServerEnv("codex", "/tmp/twinny/profiles/guest/codex", {
       PATH: "/usr/bin",
       HOME: "/Users/example",
       LANG: "en_US.UTF-8",
@@ -43,7 +43,7 @@ describe("buildCodexAppServerEnv", () => {
   });
 
   it("keeps the current Node executable available for npm-style Codex shims", () => {
-    const env = buildCodexAppServerEnv("/tmp/twinny/profiles/guest/codex", {});
+    const env = buildCodexAppServerEnv("codex", "/tmp/twinny/profiles/guest/codex", {});
 
     const pathEntries = env.PATH?.split(path.delimiter) ?? [];
     expect(pathEntries[0]).toBe(path.dirname(process.execPath));
@@ -70,6 +70,7 @@ describe("CodexAppServer", () => {
 
     const server = new CodexAppServer({
       profile: "guest",
+      backend: "codex",
       binary: fakeBinary,
       codexHome,
       requestTimeoutMs: 2_000,
@@ -301,6 +302,7 @@ describe("CodexAppServer", () => {
 
     const server = new CodexAppServer({
       profile: "guest",
+      backend: "codex",
       binary: fakeBinary,
       codexHome,
       requestTimeoutMs: 2_000,
@@ -340,6 +342,7 @@ describe("CodexAppServer", () => {
 
     const server = new CodexAppServer({
       profile: "guest",
+      backend: "codex",
       binary: fakeBinary,
       codexHome,
       requestTimeoutMs: 2_000,
@@ -385,6 +388,7 @@ describe("CodexAppServer", () => {
 
     const server = new CodexAppServer({
       profile: "host",
+      backend: "codex",
       binary: fakeBinary,
       codexHome,
       requestTimeoutMs: 2_000,
@@ -434,6 +438,7 @@ describe("CodexAppServer", () => {
 
     const server = new CodexAppServer({
       profile: "host",
+      backend: "codex",
       binary: fakeBinary,
       codexHome,
       requestTimeoutMs: 2_000,
@@ -478,6 +483,7 @@ describe("ProfileCodexAppServerPool", () => {
     fs.mkdirSync(workspace, { recursive: true });
 
     const pool = new ProfileCodexAppServerPool({
+      backend: "codex",
       binary: fakeBinary,
       profiles: {
         host: { codexHome: path.join(tempDir, "host-codex-home") },
