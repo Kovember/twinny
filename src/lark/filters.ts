@@ -172,7 +172,7 @@ export function normalizeIncomingLarkMessageWithReason(
       resources: resources.length > 0 ? resources : undefined,
       rawForCodex: rawForCodex ? true : undefined,
       text,
-      createTime: parseEpochMs(message.create_time ?? event.create_time),
+      createTime: parseEventEpochMs(message.create_time ?? event.create_time),
       raw
     }
   };

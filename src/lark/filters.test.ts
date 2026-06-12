@@ -31,7 +31,22 @@ describe("normalizeIncomingLarkMessage", () => {
       senderOpenId: "ou_user",
       senderName: "User Name",
       text: "hello",
-      createTime: 1234
+      createTime: 1234000
+    });
+  });
+
+  it("normalizes second-based message create_time values to milliseconds", () => {
+    const normalized = normalizeIncomingLarkMessage(
+      receiveEvent({
+        message: {
+          create_time: "1669364458"
+        }
+      })
+    );
+
+    expect(normalized).toMatchObject({
+      messageId: "om_1",
+      createTime: 1669364458000
     });
   });
 

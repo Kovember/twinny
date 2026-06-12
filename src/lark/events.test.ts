@@ -438,11 +438,11 @@ describe("LarkEventConsumer", () => {
     });
 
     await consumer.start();
-    await registered["im.message.receive_v1"](receiveEvent({ message: { create_time: "59000" } }));
-    await registered["im.message.receive_v1"](receiveEvent({ message: { create_time: "60000" } }));
+    await registered["im.message.receive_v1"](receiveEvent({ message: { create_time: "119" } }));
+    await registered["im.message.receive_v1"](receiveEvent({ message: { create_time: "59" } }));
 
     expect(onMessage).toHaveBeenCalledTimes(1);
-    expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: "om_1", createTime: 60000 }));
+    expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: "om_1", createTime: 119000 }));
     expect(onIgnored).toHaveBeenCalledWith("stale_message", expect.anything());
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({

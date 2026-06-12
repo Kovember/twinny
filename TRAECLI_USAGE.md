@@ -111,6 +111,22 @@ codex_home = "~/.trae"
 TWINNY_HOME="$HOME/.twinny-trae" ./node_modules/.bin/tsx src/main.ts run
 ```
 
+如果你是在受限环境里从源码直接前台运行，建议同时显式指定 `XDG_STATE_HOME`，避免日志默认写到 `~/.local/state` 时被环境拦住：
+
+```sh
+XDG_STATE_HOME="$PWD/.local/state" \
+TWINNY_HOME="$HOME/.twinny-trae" \
+./node_modules/.bin/tsx src/main.ts run
+```
+
+在当前仓库这次本地验证里，实际跑通的是：
+
+```sh
+XDG_STATE_HOME="/data00/home/kouhanbo/.local/state" \
+TWINNY_HOME="/data00/home/kouhanbo/.twinny-trae-4" \
+./node_modules/.bin/tsx src/main.ts run
+```
+
 ### 托管服务
 
 如果你已经走过安装器，也可以继续用 Twinny 原有命令管理服务：
@@ -149,6 +165,13 @@ TWINNY_HOME="$HOME/.twinny-trae" ./node_modules/.bin/tsx src/main.ts doctor
 traecli login status
 ```
 
+当前仓库这次排障时，最有用的本地文件是：
+
+- `TWINNY_HOME/runtime/status.json`
+- `TWINNY_HOME/runtime/twinny.lock`
+- `XDG_STATE_HOME/twinny/logs/twinny-run.out`
+- `XDG_STATE_HOME/twinny/logs/lark-sdk.log`
+
 ## 8. 当前最小版的已知限制
 
 这版是最小可用实现，不是完整的多后端产品化版本。当前限制主要有：
@@ -186,6 +209,52 @@ binary = "traecli"
 [profiles.host]
 codex_home = "~/.trae"
 ```
+
+### Twinny 能启动但消息像是卡住不处理
+
+先看日志里是否出现：
+
+```text
+dropped stale Lark message event
+```
+
+如果出现，说明消息在入口阶段被当成过期事件丢弃，而不是 `traecli` turn 真正卡住。当前仓库里的修复已经把普通消息的 `create_time` 解析改成和其他事件一样，兼容秒级和毫秒级时间戳。
+
+如果你是拉老分支或老二进制运行，升级到包含这个修复的版本再重试。
+
+### Twinny 重启后马上退出，`status.json` 没生成
+
+先检查 `TWINNY_HOME/runtime` 下是否残留了 `twinny.lock.lock`。如果存在且当前没有活跃 Twinny 进程，删除这个陈旧锁目录后再启动：
+
+```sh
+rmdir "$TWINNY_HOME/runtime/twinny.lock.lock"
+```
+
+然后重新运行：
+
+```sh
+XDG_STATE_HOME="$PWD/.local/state" \
+TWINNY_HOME="$HOME/.twinny-trae" \
+./node_modules/.bin/tsx src/main.ts run
+```
+
+### Twinny 收到消息但飞书不回内容
+
+如果日志里出现类似下面的审核错误：
+
+```text
+contain sensitive data: EMAIL_ADDRESS
+```
+
+把 `config.toml` 里的邮箱脱敏策略调成更保守的形式：
+
+```toml
+[lark.redaction]
+email = "whitespace"
+chinese_phone_number = "mask"
+```
+
+这样发送到飞书前会把邮箱中的 `@` 打散，避免被消息审核继续识别成邮箱。
 
 ### 想保留 Codex 和 Trae 两套实例
 
