@@ -114,7 +114,7 @@ export async function installManagedService(options: InstallManagedServiceOption
       await installWindowsTask(options);
       return;
     case "manual":
-      await installManualService();
+      await installManualService(options);
       return;
   }
 }
@@ -131,7 +131,7 @@ export async function uninstallManagedService(options: ManagedServiceCommandOpti
       await uninstallWindowsTask(options);
       return;
     case "manual":
-      await uninstallManualService();
+      await uninstallManualService(options);
       return;
   }
 }
@@ -148,7 +148,7 @@ export async function startManagedService(options: ManagedServiceCommandOptions 
       await startWindowsTask(options);
       return;
     case "manual":
-      await startManualService();
+      await startManualService(options);
       return;
   }
 }
@@ -165,7 +165,7 @@ export async function stopManagedService(options: ManagedServiceCommandOptions =
       await stopWindowsTask(options);
       return;
     case "manual":
-      await stopManualService();
+      await stopManualService(options);
       return;
   }
 }
@@ -182,7 +182,7 @@ export async function restartManagedService(options: ManagedServiceCommandOption
       await restartWindowsTask(options);
       return;
     case "manual":
-      await restartManualService();
+      await restartManualService(options);
       return;
   }
 }
@@ -199,7 +199,7 @@ export async function statusManagedService(options: ManagedServiceCommandOptions
       await statusWindowsTask(options);
       return;
     case "manual":
-      await statusManualService();
+      await statusManualService(options);
       return;
   }
 }
@@ -216,7 +216,7 @@ export async function tailManagedServiceLogs(options: ManagedServiceCommandOptio
       await tailWindowsTaskLogs(options);
       return;
     case "manual":
-      await tailManualServiceLogs();
+      await tailManualServiceLogs(options);
       return;
   }
 }

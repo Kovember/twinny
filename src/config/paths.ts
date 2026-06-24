@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { RuntimePaths } from "../types.js";
 
@@ -25,7 +26,7 @@ export function expandHomePath(input: string, homeDir = os.homedir()): string {
 
 export function resolveTwinnyHome(options: ResolveHomeOptions = {}): string {
   const env = options.env ?? process.env;
-  const rawHome = env.TWINNY_HOME?.trim() || DEFAULT_TWINNY_HOME;
+  const rawHome = env.TWINNY_HOME?.trim() || resolvePreferredTwinnyHome(env, options.homeDir) || DEFAULT_TWINNY_HOME;
   return path.resolve(expandHomePath(rawHome, options.homeDir));
 }
 
@@ -68,4 +69,58 @@ export function resolveBundledLogoPath(): string {
 
 export function resolveBundledBannerPath(): string {
   return fileURLToPath(new URL("../../configs/banner.png", import.meta.url));
+}
+
+function resolvePreferredTwinnyHome(env: NodeJS.ProcessEnv, homeDir = os.homedir()): string | undefined {
+  const candidates = [
+    DEFAULT_TWINNY_HOME,
+    "~/.twinny-trae",
+    "~/.twinny-trae-4",
+    "~/.twinny-trae-3"
+  ]
+    .map((value) => path.resolve(expandHomePath(value, homeDir)))
+    .filter((value, index, list) => list.indexOf(value) === index);
+
+  const existing = candidates
+    .map((candidate) => ({ candidate, score: twinnyHomeScore(candidate) }))
+    .filter((entry) => entry.score > 0)
+    .sort((left, right) => right.score - left.score || right.candidate.localeCompare(left.candidate));
+
+  if (existing.length > 0) {
+    return existing[0].candidate;
+  }
+
+  const workspaceHome = path.join(path.resolve(homeDir, ".."), path.basename(homeDir));
+  if (workspaceHome !== homeDir) {
+    const workspaceCandidate = path.join(workspaceHome, ".twinny-trae-4");
+    if (twinnyHomeScore(workspaceCandidate) > 0) {
+      return workspaceCandidate;
+    }
+  }
+
+  if (env.HOME && env.HOME !== homeDir) {
+    const envCandidate = path.join(path.resolve(env.HOME), ".twinny-trae-4");
+    if (twinnyHomeScore(envCandidate) > 0) {
+      return envCandidate;
+    }
+  }
+
+  return undefined;
+}
+
+function twinnyHomeScore(home: string): number {
+  let score = 0;
+  if (fs.existsSync(path.join(home, "config.toml"))) {
+    score += 4;
+  }
+  if (fs.existsSync(path.join(home, "auth.json"))) {
+    score += 3;
+  }
+  if (fs.existsSync(path.join(home, "runtime", "status.json"))) {
+    score += 2;
+  }
+  if (fs.existsSync(path.join(home, "runtime", "twinny.lock"))) {
+    score += 1;
+  }
+  return score;
 }

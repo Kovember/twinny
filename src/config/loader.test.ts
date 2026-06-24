@@ -29,6 +29,19 @@ describe("Twinny config loading and bootstrap", () => {
     expect(resolveTwinnyHome({ env: {}, homeDir: "/Users/tester" })).toBe("/Users/tester/.twinny");
   });
 
+  it("prefers an existing trae home when the default home is absent", async () => {
+    const root = await tempHome();
+    const homeDir = path.join(root, "home", "tester");
+    const traeHome = path.join(homeDir, ".twinny-trae-4");
+
+    await fs.mkdir(path.join(traeHome, "runtime"), { recursive: true });
+    await fs.writeFile(path.join(traeHome, "config.toml"), "", "utf8");
+    await fs.writeFile(path.join(traeHome, "auth.json"), "{}", "utf8");
+    await fs.writeFile(path.join(traeHome, "runtime", "status.json"), "{}", "utf8");
+
+    expect(resolveTwinnyHome({ env: {}, homeDir })).toBe(traeHome);
+  });
+
   it("writes and reloads config.toml, auth.json, and runtime/home-random", async () => {
     const home = await tempHome();
     const config = createTwinnyConfig({
